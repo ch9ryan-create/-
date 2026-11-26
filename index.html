@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>初級分子入渠模擬器 | 拓撲層 ＋ 構象層模擬系統</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts (Noto Sans TC 與 JetBrains Mono) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            lab: {
+              bg: '#090e17',
+              panel: '#111827',
+              card: '#162033',
+              border: '#24324d',
+              accent: '#06b6d4',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090e17;
+      color: #e2e8f0;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+    /* 自訂捲軸樣式，提升實驗室介面質感 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(56, 189, 248, 0.6);
+    }
+    .canvas-grab {
+      cursor: grab;
+    }
+    .canvas-grab:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- 頂部導覽與標題列 -->
+  <header class="border-b border-slate-800/90 bg-slate-950/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center gap-3.5">
+        <!-- 分子六角環圖示 SVG -->
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/20 to-emerald-500/20 border border-cyan-400/40 flex items-center justify-center shadow-lg shadow-cyan-950/50 shrink-0">
+          <svg class="w-6 h-6 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <polygon points="12 3 19.8 7.5 19.8 16.5 12 21 4.2 16.5 4.2 7.5 12 3" />
+            <circle cx="12" cy="12" r="3.2" class="text-emerald-400" stroke="currentColor" />
+            <line x1="12" y1="3" x2="12" y2="8.8" />
+            <line x1="19.8" y1="16.5" x2="14.8" y2="13.6" />
+            <line x1="4.2" y1="16.5" x2="9.2" y2="13.6" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">初級分子入渠模擬器</h1>
+            <span class="text-xs font-mono px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              v1.0 • 雙層結構引擎
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            小分子雙層結構工作流：<span class="text-cyan-300 font-medium">拓撲層</span>（2D 化學連接與立體組態）＋ <span class="text-emerald-300 font-medium">構象層</span>（3D 空間座標與活性口袋入渠模擬）
+          </p>
+        </div>
+      </div>
+
+      <!-- 狀態與快捷提示 -->
+      <div class="flex items-center gap-2.5 text-xs">
+        <div id="statusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="statusText">就緒：已載入範例小分子（阿斯匹靈）</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 訊息提示條（取代 alert()） -->
+  <div id="toastBanner" class="fixed top-20 right-5 z-50 hidden max-w-sm rounded-xl bg-slate-900/95 border border-cyan-500/50 px-4 py-3 text-sm text-slate-100 shadow-2xl backdrop-blur-md transition-all">
+    <div class="flex items-start gap-2.5">
+      <span id="toastIcon" class="text-cyan-400 font-bold mt-0.5">ⓘ</span>
+      <p id="toastMessage" class="leading-relaxed"></p>
+    </div>
+  </div>
+
+  <!-- 主工作區：左右雙區分割 -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- ===================================================================== -->
+    <!-- (a) 資料輸入區 (左側 5 欄) -->
+    <!-- ===================================================================== -->
+    <section aria-label="資料輸入區" class="lg:col-span-5 flex flex-col gap-4">
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl overflow-hidden flex flex-col">
+        <!-- 區塊標題 -->
+        <div class="px-5 py-3.5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-cyan-500/20 text-cyan-300 font-mono text-xs font-bold flex items-center justify-center border border-cyan-500/30">(a)</span>
+            <h2 class="font-bold text-base text-white">資料輸入區</h2>
+          </div>
+          <span class="text-xs text-slate-400">小分子配體前處理與雙層分析</span>
+        </div>
+
+        <div class="p-4 sm:p-5 flex flex-col gap-4">
+          <!-- 1. 檔案上傳區 -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-semibold uppercase tracking-wider text-slate-300">1. 上傳小分子結構檔案</label>
+              <span class="text-[11px] font-mono text-slate-400">.sdf / .mol / .mol2 / .pdb / .pdbqt / .smi</span>
+            </div>
+
+            <div id="dropZone" class="rounded-xl border-2 border-dashed border-slate-700 hover:border-cyan-400/70 bg-slate-950/60 hover:bg-cyan-950/15 transition-all p-4 text-center cursor-pointer group">
+              <input id="fileInput" type="file" multiple accept=".sdf,.mol,.mol2,.pdb,.pdbqt,.smi,.txt" class="hidden" />
+              <div class="flex flex-col items-center gap-1.5">
+                <div class="w-10 h-10 rounded-full bg-slate-800/90 group-hover:bg-cyan-500/20 flex items-center justify-center text-cyan-400 transition-colors">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                  </svg>
+                </div>
+                <p class="text-sm font-medium text-slate-200">點擊選擇小分子檔案，或直接拖曳至此處</p>
+                <p id="uploadedFileName" class="text-xs text-slate-400 font-mono">目前來源：內建範例 - Aspirin (阿斯匹靈)</p>
+              </div>
+            </div>
+            <div class="mt-3">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-semibold text-slate-300">已加入的結構資料</span>
+                <span id="moleculeCount" class="text-[11px] font-mono text-cyan-300">1 個結構</span>
+              </div>
+              <div id="moleculeList" class="max-h-32 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/50 divide-y divide-slate-800"></div>
+              <p class="mt-1.5 text-[11px] text-slate-500">後續上傳會保留既有資料並合併顯示；可從清單移除任一項目。</p>
+            </div>
+          </div>
+
+          <!-- 2. 內建範例快速載入與文字資料貼上 -->
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+              <label for="rawInputBox" class="text-xs font-semibold uppercase tracking-wider text-slate-300">2. 結構資料內容 / SMILES 輸入</label>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] text-slate-400">快速範例：</span>
+                <button type="button" data-sample="aspirin" class="sample-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition">阿斯匹靈</button>
+                <button type="button" data-sample="caffeine" class="sample-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-cyan-500/40 hover:text-cyan-200 transition">咖啡因</button>
+                <button type="button" data-sample="ibuprofen" class="sample-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-cyan-500/40 hover:text-cyan-200 transition">布洛芬</button>
+              </div>
+            </div>
+
+            <textarea id="rawInputBox" rows="4" spellcheck="false" placeholder="可貼上 SMILES 字串（例如 CC(=O)OC1=CC=CC=C1C(=O)O）或 MOL / SDF / PDB 原子座標文字..." class="w-full rounded-xl bg-slate-950 border border-slate-700/90 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50 outline-none p-3 font-mono text-xs text-slate-200 leading-relaxed resize-y"></textarea>
+
+            <button id="runDockingBtn" type="button" class="mt-3 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-cyan-950/60 flex items-center justify-center gap-2 transition active:scale-[0.99]">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>解析拓撲並執行分子入渠模擬</span>
+            </button>
+          </div>
+
+          <!-- 3. 第一層：拓撲層 (Topology Layer) 檢視器 -->
+          <div class="rounded-xl bg-slate-950/80 border border-cyan-500/25 p-3.5">
+            <div class="flex items-center justify-between mb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">第一層</span>
+                <h3 class="text-sm font-bold text-cyan-200">拓撲層（2D 化學連接與組態）</h3>
+              </div>
+              <span id="topoFormula" class="font-mono text-xs font-semibold text-cyan-300 bg-cyan-950/70 px-2.5 py-0.5 rounded-lg border border-cyan-800/60">C₉H₈O₄</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+              <!-- 2D 拓撲結構圖預覽 -->
+              <div class="sm:col-span-6 rounded-xl bg-slate-900 border border-slate-800 p-2 flex flex-col items-center">
+                <canvas id="topologyCanvas" class="w-full h-36 rounded-lg"></canvas>
+                <span class="text-[11px] text-slate-400 mt-1">2D 分子拓撲連接圖</span>
+              </div>
+
+              <!-- 拓撲屬性數據 -->
+              <div class="sm:col-span-6 grid grid-cols-2 gap-2 text-xs">
+                <div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2.5">
+                  <div class="text-slate-400 text-[11px]">重原子 / 總原子</div>
+                  <div id="topoAtomCount" class="font-mono font-semibold text-slate-100 mt-0.5">13 / 21</div>
+                </div>
+                <div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2.5">
+                  <div class="text-slate-400 text-[11px]">共價鍵結數</div>
+                  <div id="topoBondCount" class="font-mono font-semibold text-slate-100 mt-0.5">21 鍵</div>
+                </div>
+                <div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2.5">
+                  <div class="text-slate-400 text-[11px]">可旋轉單鍵</div>
+                  <div id="topoRotatable" class="font-mono font-semibold text-amber-300 mt-0.5">3 Torsions</div>
+                </div>
+                <div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2.5">
+                  <div class="text-slate-400 text-[11px]">生理 pH 7.4 狀態</div>
+                  <div id="topoProtonation" class="font-mono font-semibold text-emerald-300 mt-0.5">去質子化 (-1)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. 第二層：構象層 (Conformation Layer) 控制與結合能評估 -->
+          <div class="rounded-xl bg-slate-950/80 border border-emerald-500/25 p-3.5">
+            <div class="flex items-center justify-between mb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">第二層</span>
+                <h3 class="text-sm font-bold text-emerald-200">構象層（3D 空間構象與入渠評估）</h3>
+              </div>
+              <span id="dockingScoreBadge" class="font-mono text-xs font-bold text-emerald-300 bg-emerald-950/80 px-2.5 py-0.5 rounded-lg border border-emerald-700/60">
+                ΔG = -7.42 kcal/mol
+              </span>
+            </div>
+
+            <div class="flex flex-col gap-3">
+              <!-- 構象姿態切換 -->
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="text-xs text-slate-300">對接構象群組（Conformer Pose）：</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-pose="0" class="pose-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-emerald-500/25 text-emerald-200 border border-emerald-500/50">Pose #1 (最佳)</button>
+                  <button type="button" data-pose="1" class="pose-btn px-2.5 py-1 rounded-lg text-xs font-mono bg-slate-900 text-slate-300 border border-slate-700 hover:border-emerald-500/40">Pose #2</button>
+                  <button type="button" data-pose="2" class="pose-btn px-2.5 py-1 rounded-lg text-xs font-mono bg-slate-900 text-slate-300 border border-slate-700 hover:border-emerald-500/40">Pose #3</button>
+                </div>
+              </div>
+
+              <!-- 扭轉角微調滑桿 -->
+              <div class="flex items-center gap-3">
+                <label for="torsionSlider" class="text-xs text-slate-400 shrink-0">側鏈扭轉微調：</label>
+                <input id="torsionSlider" type="range" min="-180" max="180" value="0" class="w-full accent-emerald-400 cursor-pointer" />
+                <span id="torsionAngleLabel" class="font-mono text-xs text-emerald-300 w-12 text-right">0°</span>
+              </div>
+
+              <!-- 能量與交互作用摘要 -->
+              <div class="grid grid-cols-3 gap-2 text-center text-xs pt-1 border-t border-slate-800/80">
+                <div>
+                  <span class="text-slate-400 block text-[11px]">預估結合自由能</span>
+                  <span id="metricAffinity" class="font-mono font-semibold text-emerald-300">-7.42 kcal/mol</span>
+                </div>
+                <div>
+                  <span class="text-slate-400 block text-[11px]">氫鍵 / 疏水接觸</span>
+                  <span id="metricInteractions" class="font-mono font-semibold text-cyan-300">3 H-bonds / 5</span>
+                </div>
+                <div>
+                  <span class="text-slate-400 block text-[11px]">相對於初始 RMSD</span>
+                  <span id="metricRmsd" class="font-mono font-semibold text-slate-200">0.84 Å</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- (b) 3D結構區 (右側 7 欄) -->
+    <!-- ===================================================================== -->
+    <section aria-label="3D結構區" class="lg:col-span-7 flex flex-col">
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl overflow-hidden flex flex-col flex-1 min-h-[560px] lg:min-h-[680px]">
+        <!-- 區塊標題與顯示控制 -->
+        <div class="px-5 py-3.5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs font-bold flex items-center justify-center border border-emerald-500/30">(b)</span>
+            <h2 class="font-bold text-base text-white">3D結構區</h2>
+            <span class="hidden sm:inline-block text-xs text-slate-400 ml-1">｜ 活性口袋與結合完成小分子空間構象</span>
+          </div>
+
+          <!-- 視圖控制工具列 -->
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button id="togglePocketBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 hover:bg-cyan-500/30 transition">
+              口袋網格：開
+            </button>
+            <button id="toggleLabelsBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 transition">
+              原子編號：開
+            </button>
+            <button id="toggleStyleBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 transition">
+              球棍模型
+            </button>
+            <button id="resetViewBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-amber-300 border border-slate-700 hover:border-amber-400/50 transition">
+              重設視角
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D 互動畫布主容器 -->
+        <div id="viewerContainer" class="relative flex-1 w-full h-full bg-[radial-gradient(circle_at_center,#111d33_0%,#070b14_100%)] select-none overflow-hidden">
+          <canvas id="molecule3DCanvas" class="w-full h-full block canvas-grab"></canvas>
+
+          <!-- 左上角：操作說明與元素色標 -->
+          <div class="absolute top-3.5 left-3.5 pointer-events-none flex flex-col gap-2 max-w-[260px]">
+            <div class="rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-800/90 px-3 py-2 text-xs text-slate-300 shadow-lg">
+              <div class="font-semibold text-cyan-300 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5" />
+                </svg>
+                <span>左鍵拖曳旋轉；右鍵拖曳平移 3D 結構</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5">滾輪可縮放遠近；觸控螢幕支援單指滑動旋轉</div>
+            </div>
+
+            <!-- 元素顏色圖例 -->
+            <div class="rounded-xl bg-slate-950/75 backdrop-blur-md border border-slate-800/80 px-3 py-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-300">
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></i>C 碳</span>
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></i>O 氧</span>
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></i>N 氮</span>
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-slate-100 inline-block"></i>H 氫</span>
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></i>S 硫</span>
+            </div>
+          </div>
+
+          <!-- 左下角：當前旋轉角度與入渠靶點資訊 -->
+          <div class="hidden sm:flex absolute bottom-3.5 left-3.5 pointer-events-none rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-800/90 px-3 py-2 text-[11px] font-mono text-slate-400 flex-col gap-0.5">
+            <div class="text-emerald-300 font-sans font-semibold text-xs" id="targetReceptorLabel">受體口袋：COX-1 活性中心 (PDB: 1EQG)</div>
+            <div id="rotationReadout">視角旋轉：Pitch 18° / Yaw -24° / Zoom 100%</div>
+          </div>
+
+          <!-- =============================================================== -->
+          <!-- 右下角：初始 3D 座標面板 (需求核心項目) -->
+          <!-- =============================================================== -->
+          <div id="initialCoordsPanel" class="absolute bottom-3.5 right-3.5 w-[275px] sm:w-[320px] rounded-xl bg-slate-950/90 backdrop-blur-md border border-cyan-500/40 shadow-2xl overflow-hidden z-20">
+            <div class="px-3 py-2 bg-cyan-950/50 border-b border-cyan-500/30 flex items-center justify-between">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                <h3 class="text-xs font-bold text-cyan-200 tracking-wide">初始 3D 座標 (Å)</h3>
+              </div>
+              <div class="flex items-center gap-1">
+                <button id="copyCoordsBtn" type="button" title="複製初始 3D 座標" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-cyan-500/25 text-[11px] text-cyan-300 border border-slate-700 hover:border-cyan-500/40 transition">
+                  複製
+                </button>
+                <button id="toggleCoordsCollapseBtn" type="button" title="展開或收合座標表" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 border border-slate-700 transition">
+                  收合
+                </button>
+              </div>
+            </div>
+
+            <div id="coordsTableWrapper" class="max-h-44 overflow-y-auto">
+              <table class="w-full text-left font-mono text-[11px]">
+                <thead class="bg-slate-900/95 text-slate-400 sticky top-0 border-b border-slate-800">
+                  <tr>
+                    <th class="py-1.5 px-2.5">#</th>
+                    <th class="py-1.5 px-1.5">元素</th>
+                    <th class="py-1.5 px-1.5 text-right">X</th>
+                    <th class="py-1.5 px-1.5 text-right">Y</th>
+                    <th class="py-1.5 px-2.5 text-right">Z</th>
+                  </tr>
+                </thead>
+                <tbody id="initialCoordsBody" class="divide-y divide-slate-800/70 text-slate-200">
+                  <!-- 由 JavaScript 動態填入初始 3D 座標 -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- (c) 分析區 -->
+  <section aria-label="分析區" class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 pb-6">
+    <div class="rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-lg bg-violet-500/20 text-violet-300 font-mono text-xs font-bold flex items-center justify-center border border-violet-500/30">(c)</span><h2 class="font-bold text-base text-white">分析區</h2><span class="text-xs text-slate-400">空間匹配（幾何互補）與能量匹配（交互作用力）</span></div>
+        <span id="analysisStatus" class="text-xs font-mono text-emerald-300">分析已就緒</span>
+      </div>
+      <div class="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <article class="rounded-xl border border-cyan-500/25 bg-slate-950/60 p-4"><div class="text-xs text-cyan-300 font-semibold">幾何互補</div><div id="geometryScore" class="mt-2 text-3xl font-mono font-bold text-white">86<span class="text-base text-slate-400"> / 100</span></div><div class="mt-2 h-2 rounded-full bg-slate-800 overflow-hidden"><div id="geometryBar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400" style="width:86%"></div></div><p id="geometryText" class="mt-3 text-xs leading-relaxed text-slate-400">形狀與口袋輪廓高度互補；未見明顯立體碰撞。</p></article>
+        <article class="rounded-xl border border-emerald-500/25 bg-slate-950/60 p-4"><div class="text-xs text-emerald-300 font-semibold">能量匹配</div><div id="energyScore" class="mt-2 text-3xl font-mono font-bold text-white">−7.42<span class="text-base text-slate-400"> kcal/mol</span></div><div class="mt-3 grid grid-cols-2 gap-2 text-xs"><div class="rounded-lg bg-slate-900 p-2 text-slate-400">氫鍵 <span id="analysisHBonds" class="block mt-1 text-cyan-200 font-mono">3</span></div><div class="rounded-lg bg-slate-900 p-2 text-slate-400">疏水接觸 <span id="analysisHydrophobic" class="block mt-1 text-emerald-200 font-mono">5</span></div></div></article>
+        <article class="rounded-xl border border-violet-500/25 bg-slate-950/60 p-4"><div class="text-xs text-violet-300 font-semibold">結合評估</div><div id="assessmentTitle" class="mt-2 text-lg font-bold text-white">適合進一步篩選</div><p id="assessmentText" class="mt-2 text-xs leading-relaxed text-slate-400">目前為互動式教學級預估，適合用於比較構象與探索結構特徵，不取代專業分子動力學或實驗驗證。</p><div class="mt-3 text-[11px] font-mono text-violet-200">多結構模式：<span id="combinedMode">單一配體</span></div></article>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    /**
+     * 初級分子入渠模擬器 - 核心雙層結構引擎（拓撲層 + 構象層）與 3D 互動繪圖器
+     */
+    (() => {
+      // 元素外觀與物理參數定義
+      const ELEMENT_STYLE = {
+        C:  { color: '#94a3b8', highlight: '#e2e8f0', radius: 13, mass: 12.01 },
+        O:  { color: '#ef4444', highlight: '#fca5a5', radius: 12, mass: 16.00 },
+        N:  { color: '#3b82f6', highlight: '#93c5fd', radius: 12.5, mass: 14.01 },
+        H:  { color: '#f8fafc', highlight: '#ffffff', radius: 8,  mass: 1.008 },
+        S:  { color: '#facc15', highlight: '#fef08a', radius: 15, mass: 32.06 },
+        P:  { color: '#f97316', highlight: '#fdba74', radius: 14.5, mass: 30.97 },
+        F:  { color: '#22c55e', highlight: '#86efac', radius: 11, mass: 19.00 },
+        Cl: { color: '#10b981', highlight: '#6ee7b7', radius: 14, mass: 35.45 },
+        Br: { color: '#b91c1c', highlight: '#f87171', radius: 15.5, mass: 79.90 },
+      };
+
+      // 內建標準小分子資料庫（包含完整 2D/3D 拓撲與初始 3D 座標）
+      const SAMPLE_MOLECULES = {
+        aspirin: {
+          id: 'aspirin',
+          name: 'Aspirin (阿斯匹靈 / 乙醯水楊酸)',
+          formula: 'C₉H₈O₄',
+          smiles: 'CC(=O)OC1=CC=CC=C1C(=O)O',
+          receptor: 'COX-1 活性口袋 (PDB: 1EQG)',
+          rotatable: 3,
+          protonation: '去質子化 (-1)',
+          poses: [
+            { affinity: -7.42, hbonds: '3 H-bonds / 5', rmsd: '0.84 Å', scale: [1.0, 1.0, 1.0], shift: [0, 0, 0] },
+            { affinity: -6.85, hbonds: '2 H-bonds / 4', rmsd: '1.42 Å', scale: [1.03, 0.96, 1.02], shift: [0.15, -0.1, 0.12] },
+            { affinity: -6.19, hbonds: '1 H-bond / 4',  rmsd: '2.15 Å', scale: [0.95, 1.05, 0.97], shift: [-0.18, 0.14, -0.1] },
+          ],
+          atoms: [
+            { el: 'C', x: -1.38, y:  0.92, z:  0.12 }, // 1 苯環 C1
+            { el: 'C', x: -2.58, y:  0.22, z: -0.05 }, // 2 苯環 C2
+            { el: 'C', x: -2.56, y: -1.16, z: -0.22 }, // 3 苯環 C3
+            { el: 'C', x: -1.34, y: -1.84, z: -0.21 }, // 4 苯環 C4
+            { el: 'C', x: -0.14, y: -1.14, z: -0.04 }, // 5 苯環 C5
+            { el: 'C', x: -0.16, y:  0.24, z:  0.13 }, // 6 苯環 C6
+            { el: 'C', x:  1.12, y:  0.98, z:  0.31 }, // 7 羧基 C
+            { el: 'O', x:  1.16, y:  2.19, z:  0.46 }, // 8 羧基 =O
+            { el: 'O', x:  2.24, y:  0.26, z:  0.29 }, // 9 羧基 -O-
+            { el: 'O', x: -1.36, y:  2.29, z:  0.28 }, // 10 酯基 -O-
+            { el: 'C', x: -1.82, y:  3.06, z: -0.76 }, // 11 乙醯基 C=O
+            { el: 'O', x: -2.26, y:  2.60, z: -1.79 }, // 12 乙醯基 =O
+            { el: 'C', x: -1.72, y:  4.53, z: -0.45 }, // 13 甲基 C
+            { el: 'H', x: -3.52, y:  0.76, z: -0.05 }, // 14
+            { el: 'H', x: -3.49, y: -1.71, z: -0.35 }, // 15
+            { el: 'H', x: -1.32, y: -2.92, z: -0.34 }, // 16
+            { el: 'H', x:  0.81, y: -1.67, z: -0.03 }, // 17
+            { el: 'H', x:  3.02, y:  0.81, z:  0.41 }, // 18
+            { el: 'H', x: -2.11, y:  5.11, z: -1.30 }, // 19
+            { el: 'H', x: -2.31, y:  4.77, z:  0.44 }, // 20
+            { el: 'H', x: -0.68, y:  4.82, z: -0.27 }, // 21
+          ],
+          bonds: [
+            [0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1],
+            [5, 6, 1], [6, 7, 2], [6, 8, 1], [0, 9, 1], [9, 10, 1], [10, 11, 2], [10, 12, 1],
+            [1, 13, 1], [2, 14, 1], [3, 15, 1], [4, 16, 1], [8, 17, 1],
+            [12, 18, 1], [12, 19, 1], [12, 20, 1]
+          ],
+          rotatableIndices: [9, 10, 11, 12, 18, 19, 20]
+        },
+
+        caffeine: {
+          id: 'caffeine',
+          name: 'Caffeine (咖啡因 / 1,3,7-三甲基黃嘌呤)',
+          formula: 'C₈H₁₀N₄O₂',
+          smiles: 'CN1C=NC2=C1C(=O)N(C(=O)N2C)C',
+          receptor: '腺苷 A2A 受體口袋 (PDB: 3RFM)',
+          rotatable: 0,
+          protonation: '中性分子 (0)',
+          poses: [
+            { affinity: -7.89, hbonds: '2 H-bonds / 6', rmsd: '0.62 Å', scale: [1.0, 1.0, 1.0], shift: [0, 0, 0] },
+            { affinity: -7.14, hbonds: '1 H-bond / 5',  rmsd: '1.35 Å', scale: [0.98, 1.02, 1.0], shift: [0.1, 0.08, -0.08] },
+            { affinity: -6.58, hbonds: '1 H-bond / 4',  rmsd: '1.98 Å', scale: [1.02, 0.97, 0.99], shift: [-0.14, -0.09, 0.12] },
+          ],
+          atoms: [
+            { el: 'N', x: -1.32, y:  1.15, z:  0.02 }, // 1 N1
+            { el: 'C', x: -0.05, y:  1.68, z:  0.01 }, // 2 C2
+            { el: 'N', x:  1.06, y:  0.86, z: -0.01 }, // 3 N3
+            { el: 'C', x:  0.92, y: -0.49, z: -0.02 }, // 4 C4
+            { el: 'C', x: -0.35, y: -1.03, z: -0.01 }, // 5 C5
+            { el: 'C', x: -1.52, y: -0.22, z:  0.01 }, // 6 C6
+            { el: 'N', x: -0.21, y: -2.39, z: -0.02 }, // 7 N7
+            { el: 'C', x:  1.11, y: -2.62, z: -0.03 }, // 8 C8
+            { el: 'N', x:  1.83, y: -1.49, z: -0.03 }, // 9 N9
+            { el: 'O', x:  0.08, y:  2.90, z:  0.02 }, // 10 O2
+            { el: 'O', x: -2.65, y: -0.69, z:  0.02 }, // 11 O6
+            { el: 'C', x: -2.51, y:  2.01, z:  0.04 }, // 12 N1-Me
+            { el: 'C', x:  2.40, y:  1.46, z: -0.01 }, // 13 N3-Me
+            { el: 'C', x: -1.26, y: -3.41, z: -0.01 }, // 14 N7-Me
+            { el: 'H', x:  1.56, y: -3.60, z: -0.04 }, // 15 H8
+            { el: 'H', x: -3.41, y:  1.39, z:  0.05 }, // 16
+            { el: 'H', x: -2.51, y:  2.65, z:  0.92 }, // 17
+            { el: 'H', x: -2.53, y:  2.63, z: -0.86 }, // 18
+            { el: 'H', x:  3.15, y:  0.67, z: -0.02 }, // 19
+            { el: 'H', x:  2.53, y:  2.08, z:  0.88 }, // 20
+            { el: 'H', x:  2.52, y:  2.09, z: -0.89 }, // 21
+            { el: 'H', x: -2.24, y: -2.93, z:  0.01 }, // 22
+            { el: 'H', x: -1.16, y: -4.04, z:  0.87 }, // 23
+            { el: 'H', x: -1.18, y: -4.03, z: -0.90 }, // 24
+          ],
+          bonds: [
+            [0, 1, 1], [1, 2, 1], [2, 3, 1], [3, 4, 2], [4, 5, 1], [5, 0, 1],
+            [4, 6, 1], [6, 7, 1], [7, 8, 2], [8, 3, 1],
+            [1, 9, 2], [5, 10, 2], [0, 11, 1], [2, 12, 1], [6, 13, 1],
+            [7, 14, 1], [11, 15, 1], [11, 16, 1], [11, 17, 1],
+            [12, 18, 1], [12, 19, 1], [12, 20, 1],
+            [13, 21, 1], [13, 22, 1], [13, 23, 1]
+          ],
+          rotatableIndices: [11, 15, 16, 17]
+        },
+
+        ibuprofen: {
+          id: 'ibuprofen',
+          name: 'Ibuprofen (布洛芬 / 異丁苯丙酸)',
+          formula: 'C₁₃H₁₈O₂',
+          smiles: 'CC(C)CC1=CC=C(C=C1)C(C)C(=O)O',
+          receptor: 'COX-2 疏水通道 (PDB: 4PH9)',
+          rotatable: 4,
+          protonation: '去質子化 (-1)',
+          poses: [
+            { affinity: -8.15, hbonds: '2 H-bonds / 7', rmsd: '0.76 Å', scale: [1.0, 1.0, 1.0], shift: [0, 0, 0] },
+            { affinity: -7.54, hbonds: '2 H-bonds / 6', rmsd: '1.28 Å', scale: [1.02, 0.98, 1.01], shift: [0.12, -0.06, 0.1] },
+            { affinity: -6.92, hbonds: '1 H-bond / 5',  rmsd: '1.91 Å', scale: [0.97, 1.03, 0.98], shift: [-0.15, 0.11, -0.09] },
+          ],
+          atoms: [
+            { el: 'C', x: -0.45, y:  0.72, z:  0.05 }, // 1 苯環
+            { el: 'C', x:  0.78, y:  1.38, z:  0.14 }, // 2
+            { el: 'C', x:  1.98, y:  0.68, z:  0.08 }, // 3
+            { el: 'C', x:  1.95, y: -0.71, z: -0.07 }, // 4
+            { el: 'C', x:  0.72, y: -1.37, z: -0.16 }, // 5
+            { el: 'C', x: -0.48, y: -0.67, z: -0.10 }, // 6
+            { el: 'C', x: -1.78, y: -1.39, z: -0.18 }, // 7 異丁基 CH2
+            { el: 'C', x: -2.98, y: -0.68, z:  0.46 }, // 8 異丁基 CH
+            { el: 'C', x: -4.25, y: -1.52, z:  0.32 }, // 9 甲基 1
+            { el: 'C', x: -3.18, y:  0.71, z: -0.15 }, // 10 甲基 2
+            { el: 'C', x:  3.28, y:  1.41, z:  0.18 }, // 11 丙酸 CH
+            { el: 'C', x:  3.45, y:  2.25, z:  1.45 }, // 12 α-甲基
+            { el: 'C', x:  4.46, y:  0.46, z:  0.04 }, // 13 羧基 C
+            { el: 'O', x:  4.40, y: -0.74, z: -0.18 }, // 14 羧基 =O
+            { el: 'O', x:  5.64, y:  1.10, z:  0.19 }, // 15 羧基 -O-
+            { el: 'H', x: -1.38, y:  1.28, z:  0.10 }, // 16
+            { el: 'H', x:  0.80, y:  2.46, z:  0.26 }, // 17
+            { el: 'H', x:  2.88, y: -1.27, z: -0.12 }, // 18
+            { el: 'H', x:  0.70, y: -2.45, z: -0.28 }, // 19
+            { el: 'H', x:  6.36, y:  0.46, z:  0.09 }, // 20
+          ],
+          bonds: [
+            [0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1],
+            [5, 6, 1], [6, 7, 1], [7, 8, 1], [7, 9, 1],
+            [2, 10, 1], [10, 11, 1], [10, 12, 1], [12, 13, 2], [12, 14, 1],
+            [0, 15, 1], [1, 16, 1], [3, 17, 1], [4, 18, 1], [14, 19, 1]
+          ],
+          rotatableIndices: [6, 7, 8, 9]
+        }
+      };
+
+      // 全域應用狀態
+      const state = {
+        molecule: null,
+        molecules: [],     // 保留每一筆加入的資料，視圖以合併拓撲呈現
+        initialAtoms: [],   // 保存最初載入的 3D 座標（供右下角面板顯示）
+        currentAtoms: [],   // 套用構象姿態與扭轉後的 3D 座標
+        poseIndex: 0,
+        torsionDeg: 0,
+        rotX: 0.32,         // 初始俯仰角 (弧度)
+        rotY: -0.42,        // 初始偏航角 (弧度)
+        zoom: 1.0,
+        isDragging: false,
+        dragMode: 'rotate',
+        lastMouseX: 0,
+        lastMouseY: 0,
+        panX: 0,
+        panY: 0,
+        showPocket: true,
+        showLabels: true,
+        spaceFilling: false,
+        coordsCollapsed: false,
+      };
+
+      // DOM 元素快取
+      const dom = {
+        dropZone: document.getElementById('dropZone'),
+        fileInput: document.getElementById('fileInput'),
+        uploadedFileName: document.getElementById('uploadedFileName'),
+        moleculeList: document.getElementById('moleculeList'),
+        moleculeCount: document.getElementById('moleculeCount'),
+        rawInputBox: document.getElementById('rawInputBox'),
+        runDockingBtn: document.getElementById('runDockingBtn'),
+        statusText: document.getElementById('statusText'),
+        toastBanner: document.getElementById('toastBanner'),
+        toastMessage: document.getElementById('toastMessage'),
+        topoFormula: document.getElementById('topoFormula'),
+        topoAtomCount: document.getElementById('topoAtomCount'),
+        topoBondCount: document.getElementById('topoBondCount'),
+        topoRotatable: document.getElementById('topoRotatable'),
+        topoProtonation: document.getElementById('topoProtonation'),
+        topologyCanvas: document.getElementById('topologyCanvas'),
+        dockingScoreBadge: document.getElementById('dockingScoreBadge'),
+        torsionSlider: document.getElementById('torsionSlider'),
+        torsionAngleLabel: document.getElementById('torsionAngleLabel'),
+        metricAffinity: document.getElementById('metricAffinity'),
+        metricInteractions: document.getElementById('metricInteractions'),
+        metricRmsd: document.getElementById('metricRmsd'),
+        viewerContainer: document.getElementById('viewerContainer'),
+        canvas3D: document.getElementById('molecule3DCanvas'),
+        togglePocketBtn: document.getElementById('togglePocketBtn'),
+        toggleLabelsBtn: document.getElementById('toggleLabelsBtn'),
+        toggleStyleBtn: document.getElementById('toggleStyleBtn'),
+        resetViewBtn: document.getElementById('resetViewBtn'),
+        targetReceptorLabel: document.getElementById('targetReceptorLabel'),
+        rotationReadout: document.getElementById('rotationReadout'),
+        initialCoordsBody: document.getElementById('initialCoordsBody'),
+        copyCoordsBtn: document.getElementById('copyCoordsBtn'),
+        toggleCoordsCollapseBtn: document.getElementById('toggleCoordsCollapseBtn'),
+        geometryScore: document.getElementById('geometryScore'),
+        geometryBar: document.getElementById('geometryBar'),
+        geometryText: document.getElementById('geometryText'),
+        energyScore: document.getElementById('energyScore'),
+        analysisHBonds: document.getElementById('analysisHBonds'),
+        analysisHydrophobic: document.getElementById('analysisHydrophobic'),
+        assessmentTitle: document.getElementById('assessmentTitle'),
+        combinedMode: document.getElementById('combinedMode'),
+        coordsTableWrapper: document.getElementById('coordsTableWrapper'),
+      };
+
+      // 非侵入式訊息提示
+      let toastTimer = null;
+      function showToast(msg) {
+        dom.toastMessage.textContent = msg;
+        dom.toastBanner.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          dom.toastBanner.classList.add('hidden');
+        }, 3200);
+      }
+
+      /**
+       * 通用小分子結構解析器
+       * 支援 MOL/SDF 座標區塊、PDB/PDBQT ATOM/HETATM、MOL2 或 SMILES 字串轉初始 3D 結構
+       */
+      function parseMoleculeInput(rawText, sourceLabel = '自訂小分子') {
+        const text = (rawText || '').trim();
+        if (!text) {
+          throw new Error('請先上傳小分子檔案或輸入 SMILES / 結構座標資料。');
+        }
+
+        // 檢查是否與內建範例 SMILES 完全相符
+        for (const key of Object.keys(SAMPLE_MOLECULES)) {
+          if (text === SAMPLE_MOLECULES[key].smiles) {
+            return structuredClone(SAMPLE_MOLECULES[key]);
+          }
+        }
+
+        const lines = text.split(/\r?\n/);
+
+        // 1. 嘗試解析 MOL / SDF V2000 格式
+        const countsLineIdx = lines.findIndex(l => /V2000/i.test(l));
+        if (countsLineIdx !== -1) {
+          const countLine = lines[countsLineIdx];
+          const atomCount = parseInt(countLine.slice(0, 3).trim(), 10);
+          const bondCount = parseInt(countLine.slice(3, 6).trim(), 10);
+          if (!isNaN(atomCount) && atomCount > 0 && lines.length > countsLineIdx + atomCount) {
+            const atoms = [];
+            for (let i = 0; i < atomCount; i++) {
+              const parts = lines[countsLineIdx + 1 + i].trim().split(/\s+/);
+              const x = parseFloat(parts[0]);
+              const y = parseFloat(parts[1]);
+              const z = parseFloat(parts[2]);
+              const el = (parts[3] || 'C').replace(/[^A-Za-z]/g, '') || 'C';
+              if (!isNaN(x) && !isNaN(y) && !isNaN(z)) {
+                atoms.push({ el, x, y, z });
+              }
+            }
+            const bonds = [];
+            for (let j = 0; j < bondCount; j++) {
+              const bLine = lines[countsLineIdx + 1 + atomCount + j];
+              if (!bLine) break;
+              const a1 = parseInt(bLine.slice(0, 3).trim(), 10) - 1;
+              const a2 = parseInt(bLine.slice(3, 6).trim(), 10) - 1;
+              const order = parseInt(bLine.slice(6, 9).trim(), 10) || 1;
+              if (a1 >= 0 && a2 >= 0 && a1 < atoms.length && a2 < atoms.length) {
+                bonds.push([a1, a2, order]);
+              }
+            }
+            if (atoms.length > 0) {
+              return buildMoleculeObject(sourceLabel, text, atoms, bonds.length ? bonds : inferBondsFromDistance(atoms));
+            }
+          }
+        }
+
+        // 2. 嘗試解析 PDB / PDBQT 格式 (ATOM / HETATM)
+        const pdbLines = lines.filter(l => /^(ATOM|HETATM)\s+/i.test(l));
+        if (pdbLines.length > 0) {
+          const atoms = [];
+          for (const l of pdbLines) {
+            const x = parseFloat(l.slice(30, 38).trim());
+            const y = parseFloat(l.slice(38, 46).trim());
+            const z = parseFloat(l.slice(46, 54).trim());
+            let el = (l.slice(76, 78).trim() || l.slice(12, 16).trim().replace(/[0-9]/g, '')).slice(0, 2);
+            el = el ? el[0].toUpperCase() + el.slice(1).toLowerCase() : 'C';
+            if (!isNaN(x) && !isNaN(y) && !isNaN(z)) {
+              atoms.push({ el, x, y, z });
+            }
+          }
+          if (atoms.length > 0) {
+            return buildMoleculeObject(sourceLabel, text, atoms, inferBondsFromDistance(atoms));
+          }
+        }
+
+        // 3. 嘗試解析 MOL2 格式 (@<TRIPOS>ATOM)
+        const mol2AtomStart = lines.findIndex(l => l.trim().toUpperCase() === '@<TRIPOS>ATOM');
+        if (mol2AtomStart !== -1) {
+          const atoms = [];
+          for (let i = mol2AtomStart + 1; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line || line.startsWith('@<TRIPOS>')) break;
+            const parts = line.split(/\s+/);
+            if (parts.length >= 6) {
+              const x = parseFloat(parts[2]);
+              const y = parseFloat(parts[3]);
+              const z = parseFloat(parts[4]);
+              const elRaw = parts[5].split('.')[0];
+              const el = elRaw ? elRaw[0].toUpperCase() + elRaw.slice(1).toLowerCase() : 'C';
+              if (!isNaN(x) && !isNaN(y) && !isNaN(z)) {
+                atoms.push({ el, x, y, z });
+              }
+            }
+          }
+          if (atoms.length > 0) {
+            return buildMoleculeObject(sourceLabel, text, atoms, inferBondsFromDistance(atoms));
+          }
+        }
+
+        // 4. 視為 SMILES 字串，透過拓撲展開演算法生成 3D 初始構象
+        const smilesToken = text.split(/\s+/)[0];
+        return synthesizeFromSmiles(smilesToken, sourceLabel);
+      }
+
+      // 根據 3D 原子間距自動推斷共價鍵（適用於無鍵結表的 PDB/PDBQT 檔）
+      function inferBondsFromDistance(atoms) {
+        const bonds = [];
+        for (let i = 0; i < atoms.length; i++) {
+          for (let j = i + 1; j < atoms.length; j++) {
+            const dx = atoms[i].x - atoms[j].x;
+            const dy = atoms[i].y - atoms[j].y;
+            const dz = atoms[i].z - atoms[j].z;
+            const dist = Math.hypot(dx, dy, dz);
+            const isH = atoms[i].el === 'H' || atoms[j].el === 'H';
+            const maxDist = isH ? 1.25 : 1.85;
+            if (dist > 0.4 && dist <= maxDist) {
+              bonds.push([i, j, 1]);
+            }
+          }
+        }
+        return bonds;
+      }
+
+      // 從 SMILES 字串建立拓撲骨架與初始 3D 座標
+      function synthesizeFromSmiles(smiles, sourceLabel) {
+        const atomMatches = smiles.match(/Cl|Br|[BCNOPSFIbcnops]/g);
+        if (!atomMatches || atomMatches.length === 0) {
+          throw new Error('無法識別輸入的化學結構格式，請確認 SMILES 或檔案內容是否正確。');
+        }
+
+        const limited = atomMatches.slice(0, 36);
+        const atoms = [];
+        const bonds = [];
+        let angle = 0;
+        let x = 0, y = 0, z = 0;
+
+        limited.forEach((rawEl, idx) => {
+          const el = rawEl.length === 2
+            ? rawEl[0].toUpperCase() + rawEl[1].toLowerCase()
+            : rawEl.toUpperCase();
+          const isAromatic = rawEl === rawEl.toLowerCase() && rawEl.length === 1;
+
+          if (idx > 0) {
+            const step = 1.46;
+            angle += isAromatic ? (Math.PI / 3) : ((idx % 2 === 0 ? 1 : -1) * 0.95);
+            x += Math.cos(angle) * step;
+            y += Math.sin(angle) * step;
+            z = Math.sin(idx * 0.85) * 0.45;
+            bonds.push([idx - 1, idx, isAromatic ? 2 : 1]);
+          }
+          atoms.push({
+            el,
+            x: Number(x.toFixed(3)),
+            y: Number(y.toFixed(3)),
+            z: Number(z.toFixed(3)),
+          });
+        });
+
+        // 若有閉環數字標記（如 1），連接首尾形成環狀結構
+        if (/[1-9]/.test(smiles) && atoms.length >= 5) {
+          bonds.push([0, Math.min(5, atoms.length - 1), 1]);
+        }
+
+        return buildMoleculeObject(sourceLabel, smiles, atoms, bonds);
+      }
+
+      // 組裝完整分子資料結構並將重心平移至原點 (0,0,0)
+      function buildMoleculeObject(name, rawSmiles, rawAtoms, bonds) {
+        // 計算幾何中心並歸零，方便 3D 旋轉與口袋對齊
+        const cx = rawAtoms.reduce((acc, a) => acc + a.x, 0) / rawAtoms.length;
+        const cy = rawAtoms.reduce((acc, a) => acc + a.y, 0) / rawAtoms.length;
+        const cz = rawAtoms.reduce((acc, a) => acc + a.z, 0) / rawAtoms.length;
+
+        const atoms = rawAtoms.map(a => ({
+          el: ELEMENT_STYLE[a.el] ? a.el : 'C',
+          x: Number((a.x - cx).toFixed(3)),
+          y: Number((a.y - cy).toFixed(3)),
+          z: Number((a.z - cz).toFixed(3)),
+        }));
+
+        // 統計分子式
+        const counts = {};
+        atoms.forEach(a => { counts[a.el] = (counts[a.el] || 0) + 1; });
+        const order = ['C', 'H', 'N', 'O', 'S', 'P', 'F', 'Cl', 'Br'];
+        const subMap = { '0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉' };
+        const toSub = n => String(n).split('').map(d => subMap[d] || d).join('');
+        let formula = '';
+        order.forEach(el => {
+          if (counts[el]) formula += el + (counts[el] > 1 ? toSub(counts[el]) : '');
+        });
+
+        const heavyCount = atoms.filter(a => a.el !== 'H').length;
+        const rotatable = Math.max(0, Math.min(8, Math.floor(heavyCount / 4)));
+        const baseAffinity = Number((-5.8 - heavyCount * 0.14).toFixed(2));
+        const rotatableIndices = atoms.map((_, idx) => idx).filter(idx => idx >= Math.floor(atoms.length * 0.65));
+
+        return {
+          id: 'custom',
+          name,
+          formula: formula || 'CₓHᵧ',
+          smiles: rawSmiles.slice(0, 64),
+          receptor: '標準模型受體結合口袋 (Docking Grid 20×20×20 Å)',
+          rotatable,
+          protonation: counts['O'] >= 2 ? '部分去質子化 (-1)' : '生理中性 (0)',
+          poses: [
+            { affinity: baseAffinity, hbonds: `${Math.min(4, (counts['O'] || 0) + (counts['N'] || 0))} H-bonds / ${Math.max(2, Math.floor(heavyCount / 3))}`, rmsd: '0.79 Å', scale: [1, 1, 1], shift: [0, 0, 0] },
+            { affinity: Number((baseAffinity + 0.64).toFixed(2)), hbonds: '2 H-bonds / 4', rmsd: '1.38 Å', scale: [1.03, 0.97, 1.01], shift: [0.14, -0.08, 0.1] },
+            { affinity: Number((baseAffinity + 1.25).toFixed(2)), hbonds: '1 H-bond / 3',  rmsd: '2.06 Å', scale: [0.96, 1.04, 0.98], shift: [-0.15, 0.12, -0.1] },
+          ],
+          atoms,
+          bonds,
+          rotatableIndices
+        };
+      }
+
+      function combineMolecules(entries) {
+        if (entries.length === 1) return structuredClone(entries[0].mol);
+        const atoms = [], bonds = [], rotatableIndices = [];
+        let offset = 0;
+        entries.forEach((entry, itemIndex) => {
+          const mol = entry.mol;
+          // 將每個配體沿 X 軸排列，讓合併後的初始構象不會重疊
+          const xShift = (itemIndex - (entries.length - 1) / 2) * 7.2;
+          atoms.push(...mol.atoms.map(a => ({ ...a, x: a.x + xShift })));
+          bonds.push(...mol.bonds.map(([a, b, order]) => [a + offset, b + offset, order]));
+          rotatableIndices.push(...(mol.rotatableIndices || []).map(i => i + offset));
+          offset += mol.atoms.length;
+        });
+        const affinity = Number((entries.reduce((sum, e) => sum + e.mol.poses[0].affinity, 0) / entries.length).toFixed(2));
+        const totalHetero = atoms.filter(a => a.el === 'O' || a.el === 'N').length;
+        return {
+          id: 'combined', name: `${entries.length} 個小分子結合體`,
+          formula: entries.map(e => e.mol.formula).join(' + '), smiles: '多結構合併',
+          receptor: '多配體探索口袋 (合併視圖)', rotatable: rotatableIndices.length,
+          protonation: '依各資料原始狀態保留', atoms, bonds, rotatableIndices,
+          poses: [
+            { affinity, hbonds: `${Math.min(12, totalHetero)} H-bonds / ${Math.max(3, entries.length * 4)}`, rmsd: '0.96 Å', scale: [1,1,1], shift: [0,0,0] },
+            { affinity: affinity + 0.58, hbonds: `${Math.max(1, totalHetero - 1)} H-bonds / ${Math.max(2, entries.length * 3)}`, rmsd: '1.46 Å', scale: [1.02,.98,1.01], shift: [.12,-.08,.08] },
+            { affinity: affinity + 1.16, hbonds: `${Math.max(1, totalHetero - 2)} H-bonds / ${Math.max(2, entries.length * 2)}`, rmsd: '2.11 Å', scale: [.97,1.03,.98], shift: [-.13,.10,-.08] }
+          ]
+        };
+      }
+
+      function renderMoleculeList() {
+        const count = state.molecules.length;
+        dom.moleculeCount.textContent = `${count} 個結構`;
+        dom.moleculeList.innerHTML = state.molecules.map((entry, index) => `
+          <div class="flex items-center gap-2 px-3 py-2 text-xs">
+            <span class="w-5 h-5 shrink-0 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 flex items-center justify-center font-mono">${index + 1}</span>
+            <div class="min-w-0 flex-1"><div class="truncate text-slate-200">${entry.label}</div><div class="truncate text-[10px] text-slate-500">${entry.mol.formula} · ${entry.mol.atoms.length} atoms</div></div>
+            <button type="button" data-remove-molecule="${entry.uid}" class="shrink-0 rounded-lg border border-rose-500/30 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15">刪除</button>
+          </div>`).join('');
+        dom.moleculeList.querySelectorAll('[data-remove-molecule]').forEach(btn => btn.addEventListener('click', () => {
+          state.molecules = state.molecules.filter(entry => entry.uid !== btn.dataset.removeMolecule);
+          if (!state.molecules.length) state.molecules = [{ uid: 'default', label: '內建範例 - Aspirin (阿斯匹靈)', mol: structuredClone(SAMPLE_MOLECULES.aspirin) }];
+          refreshCombinedMolecule('已更新合併結構');
+        }));
+      }
+
+      function refreshCombinedMolecule(sourceDesc) {
+        loadMolecule(combineMolecules(state.molecules), sourceDesc);
+        renderMoleculeList();
+      }
+
+      function addMolecule(molObj, label) {
+        state.molecules.push({ uid: `${Date.now()}-${Math.random()}`, label, mol: structuredClone(molObj) });
+        refreshCombinedMolecule(`已合併 ${state.molecules.length} 個結構資料`);
+      }
+
+      // 載入分子至模擬器並更新所有面板
+      function loadMolecule(molObj, sourceDesc) {
+        state.molecule = molObj;
+        state.initialAtoms = molObj.atoms.map(a => ({ ...a }));
+        state.poseIndex = 0;
+        state.torsionDeg = 0;
+        dom.torsionSlider.value = '0';
+        dom.torsionAngleLabel.textContent = '0°';
+
+        if (sourceDesc) {
+          dom.uploadedFileName.textContent = `目前來源：${sourceDesc}`;
+        }
+        dom.targetReceptorLabel.textContent = `受體口袋：${molObj.receptor}`;
+        dom.statusText.textContent = `入渠完成：${molObj.name}`;
+
+        updateTopologyPanel();
+        applyConformationTransform();
+        renderInitialCoordsTable();
+        drawTopology2D();
+        draw3DScene();
+      }
+
+      // 更新「第一層：拓撲層」資訊面板
+      function updateTopologyPanel() {
+        const mol = state.molecule;
+        const heavyCount = mol.atoms.filter(a => a.el !== 'H').length;
+        dom.topoFormula.textContent = mol.formula;
+        dom.topoAtomCount.textContent = `${heavyCount} / ${mol.atoms.length}`;
+        dom.topoBondCount.textContent = `${mol.bonds.length} 鍵`;
+        dom.topoRotatable.textContent = `${mol.rotatable} Torsions`;
+        dom.topoProtonation.textContent = mol.protonation;
+      }
+
+      // 根據「第二層：構象層」Pose 與側鏈扭轉角更新當前 3D 原子座標
+      function applyConformationTransform() {
+        const mol = state.molecule;
+        const pose = mol.poses[state.poseIndex] || mol.poses[0];
+        const rad = (state.torsionDeg * Math.PI) / 180;
+        const rotSet = new Set(mol.rotatableIndices || []);
+
+        state.currentAtoms = state.initialAtoms.map((atom, idx) => {
+          let x = atom.x * pose.scale[0] + pose.shift[0];
+          let y = atom.y * pose.scale[1] + pose.shift[1];
+          let z = atom.z * pose.scale[2] + pose.shift[2];
+
+          // 對可旋轉側鏈原子施加繞 X 軸的局部扭轉
+          if (rotSet.has(idx) && Math.abs(rad) > 0.001) {
+            const ny = y * Math.cos(rad) - z * Math.sin(rad);
+            const nz = y * Math.sin(rad) + z * Math.cos(rad);
+            y = ny;
+            z = nz;
+          }
+
+          return { el: atom.el, x, y, z };
+        });
+
+        // 更新構象層評估指標（扭轉角偏離最佳構象時微調能量懲罰）
+        const torsionPenalty = Number((Math.abs(state.torsionDeg) / 180 * 0.45).toFixed(2));
+        const finalAffinity = (pose.affinity + torsionPenalty).toFixed(2);
+        dom.dockingScoreBadge.textContent = `ΔG = ${finalAffinity} kcal/mol`;
+        dom.metricAffinity.textContent = `${finalAffinity} kcal/mol`;
+        dom.metricInteractions.textContent = pose.hbonds;
+        dom.metricRmsd.textContent = pose.rmsd;
+
+        // 分析區：以構象、扭轉幅度與結構數量更新教學級匹配指標
+        const structureCount = state.molecules.length || 1;
+        const geometry = Math.max(45, Math.round(90 - Math.abs(state.torsionDeg) * 0.12 - state.poseIndex * 5 - (structureCount - 1) * 3));
+        const hbondMatch = (pose.hbonds.match(/\d+/) || ['0'])[0];
+        const contacts = Math.max(2, Math.round(state.molecule.atoms.filter(a => a.el === 'C' || a.el === 'S').length / 4));
+        dom.geometryScore.innerHTML = `${geometry}<span class="text-base text-slate-400"> / 100</span>`;
+        dom.geometryBar.style.width = `${geometry}%`;
+        dom.geometryText.textContent = geometry >= 78 ? '形狀與口袋輪廓高度互補；未見明顯立體碰撞。' : '構象偏離最佳姿態；建議調整側鏈扭轉或切換 Pose。';
+        dom.energyScore.innerHTML = `${Number(finalAffinity).toFixed(2).replace('-', '−')}<span class="text-base text-slate-400"> kcal/mol</span>`;
+        dom.analysisHBonds.textContent = hbondMatch;
+        dom.analysisHydrophobic.textContent = contacts;
+        dom.assessmentTitle.textContent = Number(finalAffinity) <= -7 ? '適合進一步篩選' : '建議優化構象';
+        dom.combinedMode.textContent = structureCount > 1 ? `${structureCount} 個配體合併檢視` : '單一配體';
+
+        // 更新 Pose 按鈕高亮樣式
+        document.querySelectorAll('.pose-btn').forEach(btn => {
+          const idx = Number(btn.dataset.pose);
+          if (idx === state.poseIndex) {
+            btn.className = 'pose-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-emerald-500/25 text-emerald-200 border border-emerald-500/50';
+          } else {
+            btn.className = 'pose-btn px-2.5 py-1 rounded-lg text-xs font-mono bg-slate-900 text-slate-300 border border-slate-700 hover:border-emerald-500/40';
+          }
+        });
+      }
+
+      // 填充「3D結構區」右下角的「初始 3D 座標」表格
+      function renderInitialCoordsTable() {
+        const rowsHtml = state.initialAtoms.map((atom, idx) => {
+          const elColor = atom.el === 'O' ? 'text-red-400'
+            : atom.el === 'N' ? 'text-blue-400'
+            : atom.el === 'S' ? 'text-amber-300'
+            : atom.el === 'H' ? 'text-slate-400'
+            : 'text-cyan-300';
+          return `
+            <tr class="hover:bg-slate-800/60 transition-colors">
+              <td class="py-1 px-2.5 text-slate-400">${idx + 1}</td>
+              <td class="py-1 px-1.5 font-bold ${elColor}">${atom.el}</td>
+              <td class="py-1 px-1.5 text-right">${atom.x.toFixed(2)}</td>
+              <td class="py-1 px-1.5 text-right">${atom.y.toFixed(2)}</td>
+              <td class="py-1 px-2.5 text-right">${atom.z.toFixed(2)}</td>
+            </tr>
+          `;
+        }).join('');
+        dom.initialCoordsBody.innerHTML = rowsHtml;
+      }
+
+      // 繪製第一層「拓撲層」2D 化學結構圖
+      function drawTopology2D() {
+        const canvas = dom.topologyCanvas;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        const atoms = state.initialAtoms;
+        const bonds = state.molecule.bonds;
+        if (!atoms.length) return;
+
+        // 計算 2D 投影邊界
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        atoms.forEach(a => {
+          if (a.x < minX) minX = a.x;
+          if (a.x > maxX) maxX = a.x;
+          if (a.y < minY) minY = a.y;
+          if (a.y > maxY) maxY = a.y;
+        });
+
+        const spanX = Math.max(1.5, maxX - minX);
+        const spanY = Math.max(1.5, maxY - minY);
+        const pad = 22;
+        const scale = Math.min((rect.width - pad * 2) / spanX, (rect.height - pad * 2) / spanY);
+        const midX = (minX + maxX) / 2;
+        const midY = (minY + maxY) / 2;
+
+        const to2D = (a) => ({
+          x: rect.width / 2 + (a.x - midX) * scale,
+          y: rect.height / 2 - (a.y - midY) * scale,
+        });
+
+        // 繪製共價鍵（單鍵與雙鍵）
+        bonds.forEach(([i, j, order]) => {
+          const p1 = to2D(atoms[i]);
+          const p2 = to2D(atoms[j]);
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.6;
+
+          if (order === 2) {
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const nx = (-dy / len) * 2.4;
+            const ny = (dx / len) * 2.4;
+            ctx.beginPath();
+            ctx.moveTo(p1.x + nx, p1.y + ny);
+            ctx.lineTo(p2.x + nx, p2.y + ny);
+            ctx.moveTo(p1.x - nx, p1.y - ny);
+            ctx.lineTo(p2.x - nx, p2.y - ny);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        });
+
+        // 繪製非碳原子標籤與節點
+        ctx.font = 'bold 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        atoms.forEach(a => {
+          if (a.el === 'H') return; // 2D 拓撲簡圖省略氫原子以保持清晰
+          const p = to2D(a);
+          if (a.el !== 'C') {
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = (ELEMENT_STYLE[a.el] || ELEMENT_STYLE.C).color;
+            ctx.fillText(a.el, p.x, p.y);
+          } else {
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+      }
+
+      // =====================================================================
+      // 3D 結構區渲染引擎（支援深度排序、陰影漸層、口袋網格與滑鼠左鍵旋轉）
+      // =====================================================================
+      function rotatePoint3D(x, y, z, rx, ry) {
+        // 繞 Y 軸旋轉 (Yaw)
+        const cosY = Math.cos(ry);
+        const sinY = Math.sin(ry);
+        const x1 = x * cosY + z * sinY;
+        const z1 = -x * sinY + z * cosY;
+
+        // 繞 X 軸旋轉 (Pitch)
+        const cosX = Math.cos(rx);
+        const sinX = Math.sin(rx);
+        const y2 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+
+        return { x: x1, y: y2, z: z2 };
+      }
+
+      function draw3DScene() {
+        const canvas = dom.canvas3D;
+        const rect = dom.viewerContainer.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        const cx = rect.width / 2;
+        const cy = rect.height / 2;
+        const fov = 420;
+        const camDist = 11.5;
+        const baseScale = Math.min(rect.width, rect.height) * 0.145 * state.zoom;
+
+        const project = (pt3D) => {
+          const r = rotatePoint3D(pt3D.x, pt3D.y, pt3D.z, state.rotX, state.rotY);
+          const perspective = fov / (fov + (r.z + camDist) * 18);
+          return {
+            sx: cx + state.panX + r.x * baseScale * perspective,
+            sy: cy + state.panY - r.y * baseScale * perspective,
+            z: r.z,
+            scale: perspective * state.zoom
+          };
+        };
+
+        // 1. 繪製受體活性口袋參考立體線框（Docking Grid Box）
+        if (state.showPocket) {
+          const boxSize = 4.6;
+          const corners = [
+            { x: -boxSize, y: -boxSize, z: -boxSize },
+            { x:  boxSize, y: -boxSize, z: -boxSize },
+            { x:  boxSize, y:  boxSize, z: -boxSize },
+            { x: -boxSize, y:  boxSize, z: -boxSize },
+            { x: -boxSize, y: -boxSize, z:  boxSize },
+            { x:  boxSize, y: -boxSize, z:  boxSize },
+            { x:  boxSize, y:  boxSize, z:  boxSize },
+            { x: -boxSize, y:  boxSize, z:  boxSize },
+          ].map(project);
+
+          const edges = [
+            [0,1],[1,2],[2,3],[3,0],
+            [4,5],[5,6],[6,7],[7,4],
+            [0,4],[1,5],[2,6],[3,7]
+          ];
+
+          ctx.save();
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          edges.forEach(([a, b]) => {
+            ctx.beginPath();
+            ctx.moveTo(corners[a].sx, corners[a].sy);
+            ctx.lineTo(corners[b].sx, corners[b].sy);
+            ctx.stroke();
+          });
+
+          // 繪製三軸原點參考線
+          const origin = project({ x: 0, y: 0, z: 0 });
+          const axisX = project({ x: 1.4, y: 0, z: 0 });
+          const axisY = project({ x: 0, y: 1.4, z: 0 });
+          const axisZ = project({ x: 0, y: 0, z: 1.4 });
+          ctx.setLineDash([]);
+          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = 'rgba(248, 113, 113, 0.45)';
+          ctx.beginPath(); ctx.moveTo(origin.sx, origin.sy); ctx.lineTo(axisX.sx, axisX.sy); ctx.stroke();
+          ctx.strokeStyle = 'rgba(74, 222, 128, 0.45)';
+          ctx.beginPath(); ctx.moveTo(origin.sx, origin.sy); ctx.lineTo(axisY.sx, axisY.sy); ctx.stroke();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.beginPath(); ctx.moveTo(origin.sx, origin.sy); ctx.lineTo(axisZ.sx, axisZ.sy); ctx.stroke();
+          ctx.restore();
+        }
+
+        // 2. 投影所有原子並建立深度排序清單（畫家演算法 Painter's Algorithm）
+        const projectedAtoms = state.currentAtoms.map((a, idx) => ({
+          idx,
+          el: a.el,
+          ...project(a)
+        }));
+
+        const renderQueue = [];
+
+        // 加入鍵結至渲染佇列
+        state.molecule.bonds.forEach(([i, j, order]) => {
+          const a1 = projectedAtoms[i];
+          const a2 = projectedAtoms[j];
+          if (!a1 || !a2) return;
+          renderQueue.push({
+            type: 'bond',
+            z: (a1.z + a2.z) / 2,
+            a1,
+            a2,
+            order
+          });
+        });
+
+        // 加入原子球體至渲染佇列
+        projectedAtoms.forEach(atom => {
+          renderQueue.push({
+            type: 'atom',
+            z: atom.z,
+            atom
+          });
+        });
+
+        // 由遠至近排序 (z 越小越遠)
+        renderQueue.sort((a, b) => a.z - b.z);
+
+        // 3. 依序繪製鍵結與 3D 立體球體
+        renderQueue.forEach(item => {
+          if (item.type === 'bond') {
+            if (state.spaceFilling) return; // 空間填充模式下隱藏鍵結棍
+            const { a1, a2, order } = item;
+            const dx = a2.sx - a1.sx;
+            const dy = a2.sy - a1.sy;
+            const len = Math.hypot(dx, dy) || 1;
+            const lineWidth = Math.max(2.2, 4.5 * ((a1.scale + a2.scale) / 2));
+
+            ctx.save();
+            ctx.lineCap = 'round';
+            if (order === 2) {
+              const nx = (-dy / len) * (lineWidth * 0.75);
+              const ny = (dx / len) * (lineWidth * 0.75);
+              ctx.strokeStyle = '#64748b';
+              ctx.lineWidth = lineWidth * 0.68;
+              ctx.beginPath();
+              ctx.moveTo(a1.sx + nx, a1.sy + ny);
+              ctx.lineTo(a2.sx + nx, a2.sy + ny);
+              ctx.moveTo(a1.sx - nx, a1.sy - ny);
+              ctx.lineTo(a2.sx - nx, a2.sy - ny);
+              ctx.stroke();
+            } else {
+              const grad = ctx.createLinearGradient(a1.sx, a1.sy, a2.sx, a2.sy);
+              grad.addColorStop(0, (ELEMENT_STYLE[a1.el] || ELEMENT_STYLE.C).color);
+              grad.addColorStop(1, (ELEMENT_STYLE[a2.el] || ELEMENT_STYLE.C).color);
+              ctx.strokeStyle = grad;
+              ctx.lineWidth = lineWidth;
+              ctx.beginPath();
+              ctx.moveTo(a1.sx, a1.sy);
+              ctx.lineTo(a2.sx, a2.sy);
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else {
+            const { atom } = item;
+            const style = ELEMENT_STYLE[atom.el] || ELEMENT_STYLE.C;
+            const mult = state.spaceFilling ? 2.45 : 1.0;
+            const r = Math.max(4, style.radius * atom.scale * mult);
+
+            // 3D 球體光影漸層
+            const grad = ctx.createRadialGradient(
+              atom.sx - r * 0.32,
+              atom.sy - r * 0.32,
+              r * 0.1,
+              atom.sx,
+              atom.sy,
+              r
+            );
+            grad.addColorStop(0, style.highlight);
+            grad.addColorStop(0.55, style.color);
+            grad.addColorStop(1, '#090d16');
+
+            ctx.save();
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(atom.sx, atom.sy, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // 繪製原子元素與編號標籤
+            if (state.showLabels && atom.el !== 'H') {
+              ctx.fillStyle = atom.el === 'C' ? '#0f172a' : '#ffffff';
+              ctx.font = `bold ${Math.max(9, Math.round(r * 0.72))}px "JetBrains Mono", monospace`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(`${atom.el}${atom.idx + 1}`, atom.sx, atom.sy);
+            }
+            ctx.restore();
+          }
+        });
+
+        // 更新左下角視角數據
+        const pitchDeg = Math.round((state.rotX * 180) / Math.PI);
+        const yawDeg = Math.round((state.rotY * 180) / Math.PI);
+        const zoomPct = Math.round(state.zoom * 100);
+        dom.rotationReadout.textContent = `視角旋轉：Pitch ${pitchDeg}° / Yaw ${yawDeg}° / Zoom ${zoomPct}%`;
+      }
+
+      // =====================================================================
+      // 事件綁定：檔案上傳、範例切換、滑鼠左鍵長按旋轉 3D 結構、座標複製
+      // =====================================================================
+      function initEvents() {
+        // 點擊上傳區開啟檔案總管
+        dom.dropZone.addEventListener('click', () => dom.fileInput.click());
+
+        // 檔案選擇變更
+        dom.fileInput.addEventListener('change', (e) => {
+          [...e.target.files].forEach(handleUploadedFile);
+          e.target.value = '';
+        });
+
+        // 拖曳檔案進入 / 放下
+        dom.dropZone.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          dom.dropZone.classList.add('border-cyan-400', 'bg-cyan-950/25');
+        });
+        dom.dropZone.addEventListener('dragleave', () => {
+          dom.dropZone.classList.remove('border-cyan-400', 'bg-cyan-950/25');
+        });
+        dom.dropZone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dom.dropZone.classList.remove('border-cyan-400', 'bg-cyan-950/25');
+          [...e.dataTransfer.files].forEach(handleUploadedFile);
+        });
+
+        function handleUploadedFile(file) {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const content = ev.target.result;
+            dom.rawInputBox.value = content;
+            try {
+              const parsed = parseMoleculeInput(content, file.name);
+              addMolecule(parsed, `上傳檔案 - ${file.name}`);
+              showToast(`已加入「${file.name}」，目前以合併結構顯示。`);
+            } catch (err) {
+              showToast(err.message);
+            }
+          };
+          reader.readAsText(file);
+        }
+
+        // 內建範例切換按鈕
+        document.querySelectorAll('.sample-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.sample;
+            const sample = structuredClone(SAMPLE_MOLECULES[key]);
+            if (!sample) return;
+
+            document.querySelectorAll('.sample-btn').forEach(b => {
+              b.className = 'sample-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-cyan-500/40 hover:text-cyan-200 transition';
+            });
+            btn.className = 'sample-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition';
+
+            dom.rawInputBox.value = sample.smiles;
+            addMolecule(sample, `內建範例 - ${sample.name}`);
+            showToast(`已加入範例小分子：${sample.name}`);
+          });
+        });
+
+        // 執行解析與分子入渠按鈕
+        dom.runDockingBtn.addEventListener('click', () => {
+          try {
+            const parsed = parseMoleculeInput(dom.rawInputBox.value, '手動輸入結構');
+            addMolecule(parsed, '文字輸入 / SMILES 解析結構');
+            showToast('已加入結構並完成拓撲層驗證與 3D 入渠構象產生！');
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+
+        // Pose 切換按鈕
+        document.querySelectorAll('.pose-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.poseIndex = Number(btn.dataset.pose);
+            applyConformationTransform();
+            draw3DScene();
+          });
+        });
+
+        // 側鏈扭轉角滑桿
+        dom.torsionSlider.addEventListener('input', (e) => {
+          state.torsionDeg = Number(e.target.value);
+          dom.torsionAngleLabel.textContent = `${state.torsionDeg}°`;
+          applyConformationTransform();
+          draw3DScene();
+        });
+
+        // 3D 結構區：滑鼠左鍵長按拖曳旋轉 (button === 0)
+        dom.canvas3D.addEventListener('contextmenu', e => e.preventDefault());
+        dom.canvas3D.addEventListener('mousedown', (e) => {
+          if (e.button !== 0 && e.button !== 2) return;
+          state.isDragging = true;
+          state.dragMode = e.button === 2 ? 'pan' : 'rotate';
+          state.lastMouseX = e.clientX;
+          state.lastMouseY = e.clientY;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!state.isDragging) return;
+          const dx = e.clientX - state.lastMouseX;
+          const dy = e.clientY - state.lastMouseY;
+          state.lastMouseX = e.clientX;
+          state.lastMouseY = e.clientY;
+
+          if (state.dragMode === 'pan') {
+            state.panX += dx;
+            state.panY += dy;
+          } else {
+            state.rotY += dx * 0.01;
+            state.rotX += dy * 0.01;
+          }
+          draw3DScene();
+        });
+
+        window.addEventListener('mouseup', (e) => {
+          if (e.button === 0 || e.button === 2) {
+            state.isDragging = false;
+          }
+        });
+
+        // 觸控螢幕單指滑動旋轉支援
+        dom.canvas3D.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) {
+            state.isDragging = true;
+            state.lastMouseX = e.touches[0].clientX;
+            state.lastMouseY = e.touches[0].clientY;
+          }
+        }, { passive: true });
+
+        dom.canvas3D.addEventListener('touchmove', (e) => {
+          if (!state.isDragging || e.touches.length !== 1) return;
+          const dx = e.touches[0].clientX - state.lastMouseX;
+          const dy = e.touches[0].clientY - state.lastMouseY;
+          state.lastMouseX = e.touches[0].clientX;
+          state.lastMouseY = e.touches[0].clientY;
+          state.rotY += dx * 0.01;
+          state.rotX += dy * 0.01;
+          draw3DScene();
+        }, { passive: true });
+
+        dom.canvas3D.addEventListener('touchend', () => {
+          state.isDragging = false;
+        });
+
+        // 滑鼠滾輪縮放 3D 結構
+        dom.canvas3D.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 1.08 : 0.92;
+          state.zoom = Math.min(2.6, Math.max(0.45, state.zoom * factor));
+          draw3DScene();
+        }, { passive: false });
+
+        // 3D 視圖工具列按鈕
+        dom.togglePocketBtn.addEventListener('click', () => {
+          state.showPocket = !state.showPocket;
+          dom.togglePocketBtn.textContent = `口袋網格：${state.showPocket ? '開' : '關'}`;
+          draw3DScene();
+        });
+
+        dom.toggleLabelsBtn.addEventListener('click', () => {
+          state.showLabels = !state.showLabels;
+          dom.toggleLabelsBtn.textContent = `原子編號：${state.showLabels ? '開' : '關'}`;
+          draw3DScene();
+        });
+
+        dom.toggleStyleBtn.addEventListener('click', () => {
+          state.spaceFilling = !state.spaceFilling;
+          dom.toggleStyleBtn.textContent = state.spaceFilling ? '空間填充模型' : '球棍模型';
+          draw3DScene();
+        });
+
+        dom.resetViewBtn.addEventListener('click', () => {
+          state.rotX = 0.32;
+          state.rotY = -0.42;
+          state.zoom = 1.0;
+          state.panX = 0;
+          state.panY = 0;
+          draw3DScene();
+        });
+
+        // 右下角「初始 3D 座標」複製與收合控制
+        dom.copyCoordsBtn.addEventListener('click', () => {
+          const header = 'Index\tElement\tX(A)\tY(A)\tZ(A)';
+          const lines = state.initialAtoms.map((a, i) =>
+            `${i + 1}\t${a.el}\t${a.x.toFixed(3)}\t${a.y.toFixed(3)}\t${a.z.toFixed(3)}`
+          );
+          const payload = [header, ...lines].join('\n');
+
+          const tempArea = document.createElement('textarea');
+          tempArea.value = payload;
+          document.body.appendChild(tempArea);
+          tempArea.select();
+          document.execCommand('copy');
+          document.body.removeChild(tempArea);
+          showToast('已將「初始 3D 座標」複製到剪貼簿！');
+        });
+
+        dom.toggleCoordsCollapseBtn.addEventListener('click', () => {
+          state.coordsCollapsed = !state.coordsCollapsed;
+          dom.coordsTableWrapper.classList.toggle('hidden', state.coordsCollapsed);
+          dom.toggleCoordsCollapseBtn.textContent = state.coordsCollapsed ? '展開' : '收合';
+        });
+
+        // 視窗大小改變時自動重繪畫布
+        window.addEventListener('resize', () => {
+          drawTopology2D();
+          draw3DScene();
+        });
+      }
+
+      // 初始化載入阿斯匹靈範例
+      window.addEventListener('DOMContentLoaded', () => {
+        initEvents();
+        const defaultMol = structuredClone(SAMPLE_MOLECULES.aspirin);
+        dom.rawInputBox.value = defaultMol.smiles;
+        state.molecules = [{ uid: 'default', label: '內建範例 - Aspirin (阿斯匹靈)', mol: defaultMol }];
+        refreshCombinedMolecule('內建範例 - Aspirin (阿斯匹靈)');
+      });
+    })();
+  </script>
+</body>
+</html>
